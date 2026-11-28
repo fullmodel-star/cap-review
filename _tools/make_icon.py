@@ -1,4 +1,11 @@
 # -*- coding: utf-8 -*-
+# ⚠ 2026-11-28 已停用：安裝圖示改由 05_品牌資源/03_App圖示_正式檔 統一產生
+#   （英語＝藍色系大字版／其他家族＝光影署名版或 Claude 手繪版）。重跑本程式會把新圖示蓋回舊版，
+#   而且可能把四角透明的 -180 當成 apple-touch-icon（iPhone 主畫面黑角）。真的要跑請加 --force。
+import sys as _guard_sys
+if "--force" not in _guard_sys.argv:
+    print("此舊產圖程式已停用（2026-11-28）：請改從 05_品牌資源/03_App圖示_正式檔 複製正式檔。真的要跑請加 --force。")
+    _guard_sys.exit(1)
 r"""產生 704 會考複習的安裝 icon（denali 學習家族色 squircle ＋ 白色 Tabler「books」線稿）。
 
 沿用 607_爸爸救星 的管線（規則見 05_品牌資源\03_App圖示_正式檔\02_安裝icon_其他家族\_README.md）：
