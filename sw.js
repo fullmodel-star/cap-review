@@ -47,7 +47,7 @@
   });
 })();
 /* RL_FRESH_END */
-const CACHE = 'cap704-v20'; // 2026-11-28：安裝圖示換 v5 光影署名版
+const CACHE = 'cap704-v21'; // 2026-12-02：分享卡換放大版母版
 // 2026-10-19 闖關考場：圓體子集與 3D 圖一起預先快取（清單要與 _tools/build_fluent3d.py 的 ICONS 一致）
 const F3D = ['gradcap', 'books', 'bullseye', 'pencil', 'crossmark', 'calendar', 'openbook', 'scroll', 'speech', 'ruler', 'worldmap', 'testtube', 'memo', 'party', 'mailbox'].map(k => `./vendor/fluent-3d/${k}.png`);
 const CORE = ['./', './index.html', './manifest.json', './ridgeline-ui.css', './rl-mark-denali-white.png', './icon-192.png', './vendor/round-ui/cap-round.woff2', ...F3D];
