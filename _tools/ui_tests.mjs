@@ -505,6 +505,36 @@ try {
   ok(`8.8 1000px：無水平捲動（${sw1000[0]}/${sw1000[1]}）、頁首分頁不壓到 App 名`, sw1000[0] <= sw1000[1] && sw1000[2], sw1000);
   await c.width(390);
 
+  console.log('\n[9 2026-12-17 找問題一輪]');
+  await setPractice('all', '112');
+  await clickText('#practiceArea button', '開始練習');
+  await c.until(`!!document.querySelector('#practiceArea .ansgrid button')`, 4000);
+  const q9 = await c.eval(`session.queue.map(q=>[q.subject,+q.q_no])`);
+  const ks = SUBJ.map(([k]) => k);
+  ok(`9.1 全科＋112 年：一科一科照題號出題（${q9.length} 題）`, q9.length === SUBJ.reduce((n, [k]) => n + BANK[k].filter((q) => q.year === '112').length, 0)
+    && q9.every((x, i) => i === 0 || ks.indexOf(x[0]) > ks.indexOf(q9[i - 1][0]) || (x[0] === q9[i - 1][0] && x[1] > q9[i - 1][1])), q9.slice(0, 5));
+  const sup = await c.eval(`[fmt('I^Ai×I^Bi'), fmt('x^2-36'), fmt('3.2×10^-5'), fmt('7^(10+2−4)')]`);
+  ok(`9.2 次方顯示：${sup.join('｜')}`, sup[0] === 'I<sup>A</sup>i×I<sup>B</sup>i' && sup[1] === 'x<sup>2</sup>-36' && sup[2] === '3.2×10<sup>-5</sup>' && sup[3] === '7<sup>10+2−4</sup>', sup);
+  // 解析寫「故選(X)」的，X 要等於官方答案（109 社會 44 曾經推到相反的選項）
+  let nConc = 0; const badConc = [];
+  for (const [k] of SUBJ) for (const q of BANK[k]) { const m = [...q.explanation.matchAll(/(?:故選|所以選|因此選|所以答案是|故答案為)\s*[（(]?([A-D])(?![A-Za-z])/g)].map((x) => x[1]); if (m.length) { nConc++; if (!m.includes(q.answer)) badConc.push(q.id); } }
+  ok(`9.3 解析的結論＝官方答案（${nConc} 題有寫結論）`, nConc > 300 && badConc.length === 0, badConc);
+  // 複習題庫載入中切到練習：不能被複習蓋掉
+  await c.eval(`(()=>{ window.__eb = ensureBanks; BANKS = {}; ensureBanks = async k => { await new Promise(r=>setTimeout(r, k.length>1 ? 1500 : 10)); return window.__eb(k); }; go('review'); pf={subject:'math',year:'113',concept:'all'}; go('practice'); })()`);
+  await c.until(`!!document.querySelector('#practiceArea select')`, 4000);
+  await clickText('#practiceArea button', '開始練習');
+  await sleep(2500);
+  ok('9.4 複習還在載入就改去練習：練習不會被蓋掉', await c.eval(`!!session && session.mode==='practice' && session.queue.length===25`), await c.eval(`session && [session.mode, session.queue.length]`));
+  await c.eval(`ensureBanks = window.__eb`);
+  // 存不了檔：仍能練習並看到說明
+  await c.eval(`(()=>{ window.__db = db; db = { transaction(){ throw new Error('quota'); } }; })()`);
+  await c.eval(`document.querySelector('#practiceArea .ansgrid button').click()`);
+  const shown = await c.until(`!!document.querySelector('#practiceArea .result')`, 3000);
+  ok('9.5 存檔失敗時仍顯示對錯，並說明沒存到', shown && await c.eval(`/不能存檔/.test((document.getElementById('saveWarn')||{}).textContent||'')`));
+  await c.eval(`(()=>{ db = window.__db; document.getElementById('saveWarn').remove(); })()`);
+  const swt = readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  ok('9.6 換版只清自己的離線檔，不動同網址其他 App', /keys\.filter\(k => k\.startsWith\('cap704-'\) && k !== CACHE\)/.test(swt));
+
   console.log('\n[7 沒有錯誤、沒有意外的對外連線]');
   ok(`7.1 沒有未捕捉的 JS 例外（${c.errors.length} 個）`, c.errors.length === 0, c.errors.slice(0, 3));
   ok(`7.2 最後一頁沒有被呼叫的 alert／confirm`, (await c.eval(`window.__alerts.length`)) === 0, await c.eval(`window.__alerts`));

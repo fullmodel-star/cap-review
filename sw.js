@@ -47,7 +47,7 @@
   });
 })();
 /* RL_FRESH_END */
-const CACHE = 'cap704-v22'; // 2026-12-13：安裝圖示換新（署名放大、主圖大小統一）
+const CACHE = 'cap704-v23'; // 2026-12-17：找問題一輪
 // 2026-10-19 闖關考場：圓體子集與 3D 圖一起預先快取（清單要與 _tools/build_fluent3d.py 的 ICONS 一致）
 const F3D = ['gradcap', 'books', 'bullseye', 'pencil', 'crossmark', 'calendar', 'openbook', 'scroll', 'speech', 'ruler', 'worldmap', 'testtube', 'memo', 'party', 'mailbox'].map(k => `./vendor/fluent-3d/${k}.png`);
 const CORE = ['./', './index.html', './manifest.json', './ridgeline-ui.css', './rl-mark-denali-white.png', './icon-192.png', './vendor/round-ui/cap-round.woff2', ...F3D];
@@ -58,7 +58,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('cap704-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

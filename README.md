@@ -76,7 +76,7 @@ vendor/round-ui  vendor/fluent-3d  vendor/tabler-icons   ← 圓體子集、3D �
 
 ## 自動化測試（2026-10-03 建立）
 
-- `node _tools/ui_tests.mjs`：headless Chrome 瀏覽器走查 58 項（2026-10-19 加第 8 節版面美化 8 項）（約 10 秒），不連外網、不動 App 檔；`--dir=<路徑>` 可對副本或部署包跑。
+- `node _tools/ui_tests.mjs`：headless Chrome 瀏覽器走查 64 項（2026-10-19 加第 8 節版面美化 8 項）（約 10 秒），不連外網、不動 App 檔；`--dir=<路徑>` 可對副本或部署包跑。
 - 正解一律讀官方答案檔 `data/answers_<年>.json`（開頭先驗 2247 題與題庫逐題一致）；涵蓋篩選、作答判分、原題圖、IndexedDB 錯題複習、版面、首訪不自己重整；反向測試 6 條。
 
 ## 2026-10-19 版面美化「闖關考場」（未部署）

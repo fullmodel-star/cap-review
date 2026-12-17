@@ -323,13 +323,20 @@ function openDB(){
     const req = indexedDB.open('capReviewDB', 1);
     req.onupgradeneeded = e => { const d = e.target.result; if (!d.objectStoreNames.contains('progress')) d.createObjectStore('progress',{keyPath:'id'}); };
     req.onsuccess = e => { db = e.target.result; resolve(); };
-    req.onerror = reject;
+    req.onerror = () => reject(req.error);
   });
 }
-function dbAll(){ return new Promise(res=>{ const r = db.transaction('progress','readonly').objectStore('progress').getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>res([]); }); }
-function dbPut(rec){ return new Promise((res,rej)=>{ const r = db.transaction('progress','readwrite').objectStore('progress').put(rec); r.onsuccess=res; r.onerror=rej; }); }
+function dbAll(){ if (!db) return Promise.resolve([]); return new Promise(res=>{ const r = db.transaction('progress','readonly').objectStore('progress').getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>res([]); }); }
+function dbPut(rec){ if (!db) return Promise.resolve(); return new Promise((res,rej)=>{ const r = db.transaction('progress','readwrite').objectStore('progress').put(rec); r.onsuccess=res; r.onerror=rej; }); }
 async function loadProgress(){ PROGRESS = {}; for (const r of await dbAll()) PROGRESS[r.id] = r; }
 function prog(id){ return PROGRESS[id] || {id, streak:0, mastered:false, maint:null, nextReview:0, lapses:0, leech:false, retired:false, reviewCount:0, wrongCount:0}; }
+
+function saveWarn(){
+  if (document.getElementById('saveWarn')) return;
+  const d = document.createElement('div'); d.id = 'saveWarn'; d.className = 'warnbox'; d.setAttribute('role','status'); d.style.cssText = 'max-width:960px;margin:8px auto';
+  d.textContent = '這個瀏覽器目前不能存檔（可能是無痕模式或空間不足），關掉之後作答紀錄不會保留。';
+  const first = document.querySelector('section.page'); first.parentNode.insertBefore(d, first);
+}
 
 /* ===== 間隔重現＋連對3次畢業（沿用 701 錯題管理器）===== */
 const INTERVALS=[1,3,7,14,30], MAINT=[14,30,60], GRAD_STREAK=3;
@@ -359,7 +366,8 @@ async function grade(qid, correct){
     p.streak=0; p.nextReview=daysFromNow(INTERVALS[0]);
   }
   PROGRESS[qid] = p;
-  await dbPut(p);
+  // 存檔失敗（空間不足、瀏覽器不給存）也要讓對答案照常顯示，並說明沒存到
+  try{ await dbPut(p); }catch(e){ saveWarn(); }
   return p;
 }
 
@@ -537,7 +545,7 @@ function renderCard(){
         <div class="row" style="margin-top:10px">
           ${q.page ? `<button class="btn ghost sm" onclick="openZoom('${q.page}')">${ti('file')}看原頁</button>` : ''}
         </div>
-        ${q.img && !q.text_issue ? `<details class="passage" style="margin-top:8px"><summary>文字版</summary><div class="muted small">轉寫文字（部分科目為改寫），可能與原題有出入，以原題圖為準</div><div class="explain small">${esc(q.question_text)}</div><div class="opts-text small">${letters.map(l=>`<div class="o">(${l}) ${esc(q.options[l])}</div>`).join('')}</div></details>` : ''}
+        ${q.img && !q.text_issue ? `<details class="passage" style="margin-top:8px"><summary>文字版</summary><div class="muted small">轉寫文字（部分科目為改寫），可能與原題有出入，以原題圖為準</div><div class="explain small">${fmt(q.question_text)}</div><div class="opts-text small">${letters.map(l=>`<div class="o">(${l}) ${fmt(q.options[l])}</div>`).join('')}</div></details>` : ''}
       </div>
       <div class="nextbar"><button class="btn full" id="nextBtn" onclick="nextCard()">${s.idx+1 < s.queue.length ? '下一題 →' : '完成這一輪 →'}</button></div>` : ''}
   `;
@@ -620,15 +628,16 @@ function practicePool(){
 function startPractice(onlyNew){
   let pool = practicePool();
   if (onlyNew) pool = pool.filter(q=>!attempted(prog(q.id)));
-  const ordered = pf.year!=='all' && pf.subject!=='all' && pf.concept==='all';
-  const queue = ordered ? pool.slice().sort((a,b)=>+a.q_no - +b.q_no) : shuffle(pool.slice());
+  const ordered = pf.year!=='all';   // 選了年份就照題號；全科時一科一科排
+  const queue = ordered ? pool.slice().sort((a,b)=>AVAILABLE.indexOf(a.subject)-AVAILABLE.indexOf(b.subject) || +a.q_no - +b.q_no) : shuffle(pool.slice());
   const label = [pf.subject==='all'?'全科':subjName(pf.subject), pf.year==='all'?'':pf.year+'年'].filter(Boolean).join(' ');
   startSession('practice', label, queue);
 }
 async function practiceConcept(key, idx){
   pf = {subject:key, year:'all', concept:String(idx)};
+  go('practice');                       // 先換頁顯示「題庫載入中」，網路慢時才知道有按到
   await ensureBanks([key]);
-  go('practice');
+  if (curTab!=='practice' || session || !BANKS[key] || pf.subject!==key) return;   // 等待時已離開或改選別科
   startPractice(false);
 }
 
@@ -663,7 +672,7 @@ async function startReview(scope){
   if (need.some(k=>!BANKS[k])){
     areaElReview().innerHTML = loadingState();
     await ensureBanks(need);
-    if (rv.scope !== scope) return;
+    if (rv.scope !== scope || curTab !== 'review') return;   // 載入中已切到別頁，不能蓋掉那邊正在做的練習
   }
   const L = reviewLists();
   let queue;
@@ -682,14 +691,14 @@ function updateHeader(){
 function openZoom(src){ const z=document.getElementById('zoom'), was=z.classList.contains('on'); document.getElementById('zoomImg').src = src; z.classList.add('on'); if(!was) navPush(Object.assign({}, history.state||{}, {z:1})); }
 function closeZoom(){ const z=document.getElementById('zoom'), was=z.classList.contains('on'); z.classList.remove('on'); if (was && !navClosing && history.state && history.state.z){ navSkip++; history.back(); } }
 // 解析裡的 7^10、x^(n+1) 顯示成上標
-function fmt(s){ return esc(s).replace(/\^(\([^)]{1,12}\)|-?[0-9a-zA-Z]{1,4})/g, (m,p)=>'<sup>'+p.replace(/^\((.*)\)$/,'$1')+'</sup>'); }
+function fmt(s){ return esc(s).replace(/\^(\([^)]{1,12}\)|-?\d{1,4}|[a-zA-Z])/g, (m,p)=>'<sup>'+p.replace(/^\((.*)\)$/,'$1')+'</sup>'); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function emptyState(title,sub,art){ return `<div class="empty">${f3d(art||'mailbox','art')}<div class="ttl">${esc(title)}</div><div style="margin-top:6px">${esc(sub||'')}</div></div>`; }
 
 (async function boot(){
-  await openDB();
-  await loadProgress();
+  try{ await openDB(); await loadProgress(); }catch(e){ db = null; }   // 打不開存檔也要能看筆記和練習
+  if (!db) saveWarn();
   await loadData();
   updateHeader();
   go('notes');
