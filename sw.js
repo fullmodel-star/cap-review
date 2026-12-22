@@ -3,12 +3,12 @@
    - 清掉本 App 的舊快取：cap704-* 整個刪；共用的 rl-fresh 快取只刪本 App 範圍（scope）底下的項目。
      github.io 與合併站都是多支 App 共用同一個網域，不可以刪別支 App 的快取。
    - 只快取搬家頁本身；一律先抓網路，離線才用快取。 */
-const CACHE = 'cap704-v25-moved';
-const CORE = ['./', './manifest.json', './ridgeline-ui.css', './rl-mark-denali-white.png', './icon-192.png', './favicon-32.png', './apple-touch-icon.png'];
+const CACHE = 'cap704-v26-moved';
+const MUST = ['./'];   /* 搬家頁本身：一定要快取成功才接手、才清舊版（失敗就不安裝，舊版留著，下次再試） */
+const NICE = ['./manifest.json', './ridgeline-ui.css', './rl-mark-denali-white.png', './icon-192.png', './favicon-32.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(MUST).then(() => Promise.all(NICE.map(u => c.add(u).catch(() => {}))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

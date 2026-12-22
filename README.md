@@ -8,13 +8,13 @@
 
 1. 讀出這個網址瀏覽器裡的舊紀錄：IndexedDB `capReviewDB`／`progress`（704 從來沒有用 localStorage／sessionStorage 存東西）。沒有舊資料庫時不會建一個空的。
 2. 有紀錄 → 顯示「按一下，把你的 N 題紀錄帶過去」（寫過／錯題／已畢業，算法跟 706 一致），按鈕連到 `https://cap-sprint.pages.dev/#import=<資料>`；另有「不帶紀錄，直接前往」。
-3. 沒紀錄 → 說明後 6 秒自動轉到 706。
-4. 資料格式：`z1.`＋base64url(deflate-raw(JSON))，瀏覽器不支援 CompressionStream 時改 `j1.`＋base64url(JSON)。每題只帶 6 欄：`[題目id, 連對 streak, 畢業狀態(0 未畢業／1 mastered 維持期／2 retired), 下次複習日 YYYY-MM-DD, reviewCount, wrongCount]`；`maint`、`lapses`、`leech` 不帶（706 沒有對應欄位）。轉換、合併、重複匯入規則見 706 README「從 704 匯入」。2,000 題實測網址約 13 KB。
+3. 確定沒紀錄（沒有舊資料庫或 0 筆）→ 說明後 6 秒自動轉到 706。**讀取失敗**（IndexedDB 打不開、被擋、讀取出錯）不當成 0 筆：顯示「這次讀不到…紀錄還在」＋「再讀一次」，不自動轉走（v26）。
+4. 資料格式：`z1.`＋base64url(deflate-raw(JSON))，瀏覽器不支援 CompressionStream、或建立壓縮器時出錯（v26 補）都改 `j1.`＋base64url(JSON)。每題只帶 6 欄：`[題目id, 連對 streak, 畢業狀態(0 未畢業／1 mastered 維持期／2 retired), 下次複習日 YYYY-MM-DD, reviewCount, wrongCount]`；`maint`、`lapses`、`leech` 不帶（706 沒有對應欄位）。轉換、合併、重複匯入規則見 706 README「從 704 匯入」。2,000 題實測網址約 13 KB。
 5. 搬家頁不改動舊紀錄（IndexedDB 原封不動，按幾次都可以）。
 
 ## Service worker
 
-`sw.js` 換成搬家頁版（cache `cap704-v25-moved`）：裝好直接接手（skipWaiting＋clients.claim），刪掉 `cap704-*` 舊快取、共用 `rl-fresh` 快取只刪本 App 範圍（scope）底下的項目（github.io 與合併站都是多支 App 共用網域，不能刪別支的快取），只快取搬家頁本身、一律先抓網路。已安裝的舊 PWA：舊 sw 的導覽本來就是先抓網路（RL_FRESH），打開就拿到搬家頁，新 sw 隨即接手並重新整理。
+`sw.js` 換成搬家頁版（cache `cap704-v26-moved`）：搬家頁本身（`./`）一定要快取成功才接手、才清舊版，失敗就不安裝、舊版留著下次再試；圖示等其他檔各自盡量快取，缺一個不影響（v26）。裝好直接接手（skipWaiting＋clients.claim），刪掉 `cap704-*` 舊快取、共用 `rl-fresh` 快取只刪本 App 範圍（scope）底下的項目（github.io 與合併站都是多支 App 共用網域，不能刪別支的快取），只快取搬家頁本身、一律先抓網路。已安裝的舊 PWA：舊 sw 的導覽本來就是先抓網路（RL_FRESH），打開就拿到搬家頁，新 sw 隨即接手並重新整理。
 
 ## 留下的檔案
 

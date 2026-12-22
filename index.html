@@ -81,20 +81,22 @@ p{margin:0 0 12px}
   function pad(n){ return (n < 10 ? '0' : '') + n; }
   function ymd(ms){ if (!ms) return ''; var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function int(n){ n = Math.floor(+n || 0); return n > 0 ? n : 0; }
+  /* 讀舊紀錄：回傳 {ok:true, rows} 或 {ok:false}。確定沒有舊資料庫＝ok＋0 筆；打不開／讀不到＝ok:false（不可當成 0 筆自動轉走） */
   function readAll(){
     return new Promise(function(resolve){
-      var req; try { req = indexedDB.open('capReviewDB', 1); } catch (e) { return resolve([]); }
-      req.onupgradeneeded = function(e){ try { e.target.transaction.abort(); } catch (x) {} };   /* 沒有舊資料庫：不要建一個空的 */
-      req.onerror = function(){ resolve([]); };
-      req.onblocked = function(){ resolve([]); };
+      var fresh = false, req;
+      try { req = indexedDB.open('capReviewDB', 1); } catch (e) { return resolve({ ok: false }); }
+      req.onupgradeneeded = function(e){ fresh = true; try { e.target.transaction.abort(); } catch (x) {} };   /* 沒有舊資料庫：不要建一個空的 */
+      req.onerror = function(){ resolve(fresh ? { ok: true, rows: [] } : { ok: false }); };
+      req.onblocked = function(){ resolve({ ok: false }); };
       req.onsuccess = function(e){
         var db = e.target.result;
         try {
-          if (!db.objectStoreNames.contains('progress')) { db.close(); return resolve([]); }
+          if (!db.objectStoreNames.contains('progress')) { db.close(); return resolve({ ok: true, rows: [] }); }
           var r = db.transaction('progress', 'readonly').objectStore('progress').getAll();
-          r.onsuccess = function(){ db.close(); resolve(r.result || []); };
-          r.onerror = function(){ db.close(); resolve([]); };
-        } catch (x) { resolve([]); }
+          r.onsuccess = function(){ db.close(); resolve({ ok: true, rows: r.result || [] }); };
+          r.onerror = function(){ db.close(); resolve({ ok: false }); };
+        } catch (x) { resolve({ ok: false }); }
       };
     });
   }
@@ -105,10 +107,12 @@ p{margin:0 0 12px}
   }
   function encode(obj){
     var bytes = new TextEncoder().encode(JSON.stringify(obj));
-    if (typeof CompressionStream === 'undefined') return Promise.resolve('j1.' + b64u(bytes));
-    var cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return new Response(cs).arrayBuffer().then(function(buf){ return 'z1.' + b64u(new Uint8Array(buf)); })
-      .catch(function(){ return 'j1.' + b64u(bytes); });
+    var plain = function(){ return 'j1.' + b64u(bytes); };
+    if (typeof CompressionStream === 'undefined') return Promise.resolve(plain());
+    try {   /* 有 CompressionStream 但不支援 deflate-raw 時，建立當下就會丟錯 → 改用不壓縮 */
+      var cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      return new Response(cs).arrayBuffer().then(function(buf){ return 'z1.' + b64u(new Uint8Array(buf)); }).catch(plain);
+    } catch (e) { return Promise.resolve(plain()); }
   }
   function noRecords(){
     var left = 6;
@@ -118,8 +122,17 @@ p{margin:0 0 12px}
       '<a class="btn main" href="' + TARGET + '">現在就前往會考衝刺本</a>';
     var t = setInterval(function(){ left--; var s = document.getElementById('sec'); if (s) s.textContent = left; if (left <= 0){ clearInterval(t); location.replace(TARGET); } }, 1000);
   }
-  readAll().then(function(all){
-    var rows = [], wrong = 0, grad = 0;
+  function readFail(){
+    box.innerHTML = '<h1>會考複習已升級為《會考衝刺本》</h1>' +
+      '<p>這次讀不到這台裝置上的舊作答紀錄（瀏覽器可能暫時不讓網頁讀取資料）。紀錄還在，沒有被刪掉。</p>' +
+      '<p class="dim">請關掉其他開著「會考複習」的分頁後再試一次；如果是無痕視窗，請改用平常開這個網頁的瀏覽器。</p>' +
+      '<button class="btn main" id="retry">再讀一次</button>' +
+      '<a class="btn sub" href="' + TARGET + '">不帶紀錄，直接前往</a>';
+    document.getElementById('retry').onclick = function(){ location.reload(); };
+  }
+  readAll().then(function(res){
+    if (!res.ok) return readFail();
+    var all = res.rows, rows = [], wrong = 0, grad = 0;
     all.forEach(function(p){
       if (!p || typeof p.id !== 'string' || !ID_RE.test(p.id) || int(p.reviewCount) === 0) return;
       var m = p.retired ? 2 : (p.mastered ? 1 : 0);
@@ -137,7 +150,7 @@ p{margin:0 0 12px}
         '<a class="btn sub" href="' + TARGET + '">不帶紀錄，直接前往</a>' +
         '<p class="hint">紀錄只存在這台裝置的瀏覽器裡，換手機或清除瀏覽器資料前先搬過去。到了會考衝刺本會再問你一次才匯入；同一份紀錄按兩次不會重複加。如果你是從手機主畫面的「會考複習」圖示打開的，會在瀏覽器開啟會考衝刺本，可以在那裡再把它加到主畫面。</p>';
     });
-  }).catch(noRecords);
+  }).catch(readFail);
 })();
 </script>
 <!--RIDGELINE_BRAND_START-->
